@@ -1,6 +1,3 @@
-/**
- * Client-side search, muscle filter, chip toggles, and delete confirm.
- */
 (function () {
   const FILTER_CHIP_ACTIVE = ["bg-primary", "text-primary-foreground"];
   const FILTER_CHIP_INACTIVE = ["bg-card"];

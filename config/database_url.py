@@ -1,5 +1,3 @@
-"""Parse DATABASE_URL into a Django DATABASES entry."""
-
 import os
 from urllib.parse import parse_qs, unquote, urlparse
 

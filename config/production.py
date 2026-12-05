@@ -1,21 +1,3 @@
-"""Production settings.
-
-Select with DJANGO_SETTINGS_MODULE=config.production.
-
-Secrets and host config are read from the project-root `.env` file so
-multiple Django apps on one machine do not share process environment.
-
-Required keys:
-    DJANGO_SECRET_KEY
-    DJANGO_ALLOWED_HOSTS   comma-separated hostnames
-    DATABASE_URL           postgres://user:pass@host:5432/dbname
-
-Optional:
-    DJANGO_CSRF_TRUSTED_ORIGINS   comma-separated origins, e.g. https://example.com
-    DJANGO_CORS_ALLOWED_ORIGINS   comma-separated origins for the mobile/web API
-    DJANGO_CONN_MAX_AGE           persistent DB connections, default 60
-"""
-
 import os
 from pathlib import Path
 
@@ -100,14 +82,9 @@ SENTRY_DSN = os.environ.get("SENTRY_DSN")
 if SENTRY_DSN:
     sentry_sdk.init(
         dsn=SENTRY_DSN,
-        # Add data like request headers and IP for users,
-        # see https://docs.sentry.io/platforms/python/data-management/data-collected/ for more info
         send_default_pii=True,
-        # Enable sending logs to Sentry
         enable_logs=True,
         environment="production",
         release=os.environ.get("SENTRY_RELEASE"),
-        # Set traces_sample_rate to 1.0 to capture 100%
-        # of transactions for tracing.
         traces_sample_rate=1.0
     )

@@ -1,6 +1,3 @@
-/**
- * Count-up rest stopwatch anchored to the last set's logged_at.
- */
 (function () {
   function formatElapsed(totalSeconds) {
     const seconds = Math.max(0, Math.floor(totalSeconds));

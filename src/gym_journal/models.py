@@ -27,6 +27,14 @@ class Exercise(models.Model):
         MACHINE = "machine", "Machine"
         TIMED = "timed", "Timed"
 
+    WEIGHTED_CATEGORIES: ClassVar[frozenset[str]] = frozenset(
+        {
+            Category.DUMBBELL,
+            Category.FREE_WEIGHT,
+            Category.MACHINE,
+        }
+    )
+
     name = models.TextField(unique=True)
     category = models.CharField(choices=Category.choices)
     targeted_muscles = models.ManyToManyField(Muscle)
@@ -34,15 +42,15 @@ class Exercise(models.Model):
     def __str__(self):
         return self.name
 
-    # return all exercises with the 5 most recently used first
     @classmethod
     def ordered_by_recency(cls, user):
         recent_ids = WorkoutSet.recent_ids(user)
         recent_index = {id: index for index, id in enumerate(recent_ids)}
+        fallback_rank = len(recent_ids)
 
         return sorted(
             cls.objects.all().order_by("name"),
-            key=lambda ex: (recent_index.get(ex.pk, 999), ex.name.lower()),
+            key=lambda ex: (recent_index.get(ex.pk, fallback_rank), ex.name.lower()),
         )
 
     def last_weight(self, user):
@@ -56,16 +64,15 @@ class Exercise(models.Model):
             .first()
         )
         return last_set.weight if last_set else None
-    
+
     def has_weight(self):
-        return self.category in {
-            Exercise.Category.DUMBBELL,
-            Exercise.Category.FREE_WEIGHT,
-            Exercise.Category.MACHINE,
-        }
+        return self.category in self.WEIGHTED_CATEGORIES
 
     def is_timed(self):
         return self.category == Exercise.Category.TIMED
+
+    def default_weight(self):
+        return 45 if self.category == Exercise.Category.FREE_WEIGHT else 25
 
 
 class WorkoutQuerySet(models.QuerySet):
@@ -77,7 +84,6 @@ class WorkoutQuerySet(models.QuerySet):
 
 
 class Workout(models.Model):
-    # properties
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -87,7 +93,6 @@ class Workout(models.Model):
     ended_at = models.DateTimeField(null=True, blank=True)
     exercises = models.ManyToManyField(Exercise, through="WorkoutSet")
 
-    # query helpers
     objects = WorkoutQuerySet.as_manager()
 
     class Meta:
@@ -149,7 +154,7 @@ class WorkoutSet(models.Model):
         null=True,
         blank=True,
         validators=[MinValueValidator(1, message="Reps must be at least 1.")],
-    )  # null if timed exercise
+    )
     duration_seconds = models.IntegerField(
         null=True,
         blank=True,
@@ -161,7 +166,7 @@ class WorkoutSet(models.Model):
                 900, message="Duration must be between 5 and 900 seconds."
             ),
         ],
-    )  # null for all but timed
+    )
     set_number = models.PositiveSmallIntegerField(default=1)
 
     class Meta:
@@ -216,12 +221,11 @@ class WorkoutSet(models.Model):
         super().save(*args, **kwargs)
 
     def clean(self):
-        # Assign before unique-constraint validation so create + full_clean works.
         if self._state.adding:
             self.assign_next_set_number()
         super().clean()
-        if self.exercise.category != Exercise.Category.TIMED and self.reps is None:
+        if not self.exercise.is_timed() and self.reps is None:
             raise ValidationError("Reps must be set of non-timed exercises.")
 
-        if self.exercise.category == Exercise.Category.TIMED and self.duration_seconds is None:
+        if self.exercise.is_timed() and self.duration_seconds is None:
             raise ValidationError("Duration must be set for timed exercises.")

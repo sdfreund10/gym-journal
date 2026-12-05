@@ -1,4 +1,3 @@
-# src/gym_journal/apps.py
 from django.apps import AppConfig
 
 

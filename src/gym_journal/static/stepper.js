@@ -1,6 +1,3 @@
-/**
- * Stepper controls with press-and-hold acceleration.
- */
 (function () {
   function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
