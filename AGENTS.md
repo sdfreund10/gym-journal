@@ -1,53 +1,29 @@
 # Working Guidelines
 
-## Code
+## Judgment calls
 
-The most important quality of written code is simplicity and readability. Write code so a person can understand what it does by reading it, without having to trace unnecessary indirection or infer hidden behavior.
+Rules that automated checks cannot catch live here. Every enforced rule belongs in the table below.
 
-- Prefer concise, well-named methods and functions. Names should communicate intent; avoid cryptic abbreviations and generic names.
-- Give each function a focused responsibility and make its name match what it does. Extract helpers when they clarify the flow, not merely to shorten a function.
-- Let the caller choose the behavior. When functionality has distinct paths, have the caller branch to clearly named methods instead of passing a flag or mode parameter that changes what one method does.
-- Keep interfaces small. Add parameters, configuration switches, and public methods only when a current caller needs them.
-- Avoid unnecessary indirection. Keep behavior direct and easy to trace; add a layer only when it makes the code clearer or serves a concrete framework or product need.
-- Keep side effects apparent in the code's flow where practical. Follow framework conventions when they intentionally manage effects, and make those effects understandable in the surrounding code.
-- Put code in well-named, appropriately sized files. Keep related responsibilities together, but split files and objects before they become difficult to navigate or understand. Avoid god objects and giant files.
-- Prefer the simplest design that meets the current need. Do not add layers, abstractions, or dependencies without a concrete benefit.
-- Start with the expected path. Add edge-case handling and defensive error paths when a real, observed, or required case calls for them; speculative handling adds complexity and makes behavior harder to understand.
-- Apply YAGNI: implement current requirements, not hypothetical future features or flexibility. Add extension points only when a present need justifies them.
-- Watch for code smells such as long methods, oversized classes, duplication, dead code, speculative generality, and excessive coupling. Use [Refactoring.Guru's catalog](https://refactoring.guru/refactoring/smells) as a diagnostic guide; address a smell when doing so makes the code easier to understand or change, not by applying refactorings mechanically.
-- Follow the existing stack: Django, Django REST Framework, server-rendered templates, vanilla JS in `src/gym_journal/static/`, Tailwind Play CDN, uv, Ruff, and pytest. Follow existing function-based views, manual `request.POST` + `full_clean()`, and DRF serializers. Do not add a SPA, Preact, React, TypeScript, Node toolchain, or form library unless asked.
-- Write idiomatic JavaScript. Use async functions, object and array destructuring, nullish coalescing, and functional composition where they make intent clearer; avoid clever or overly chained expressions that are harder to read. JS here is small IIFEs in `src/gym_journal/static/` and does not call `/api/v1/`.
-- Write idiomatic Python. Use type hints, decorators, and comprehensions where they make intent clearer; prefer a straightforward loop or explicit code when it is easier to understand. Use type hints where they already appear; do not introduce mypy unless asked.
-
-## Tests
-
-- Write tests for meaningful behavior and outcomes, not to mirror implementation details.
-- Stub as little as practical. Prefer exercising real collaborators when that keeps the test clear and focused.
-- When a test uses stubbed data, assert how the subject processes that data. Do not test or assert the return value of a stubbed API method itself; that value is defined by the test setup, not produced by the code under test.
-- Keep tests readable and focused on one behavior so failures make the problem clear.
-- Put tests in `src/gym_journal/tests/` using `django.test.TestCase` / `APITestCase` and helpers from `helpers.py`.
-- Verify with `uv run pytest` (and `uv run ruff check .` when Python changed). Tests use in-memory SQLite and do not need Postgres.
-- Do not invent an E2E/Playwright suite; this repo has none.
-
-## Product
-
-- Gym Journal is a private workout logger: one active workout per user, set logging (weight/reps or timed duration), workout history, and a shared exercise library.
-- There is no public signup. Provision users via `createsuperuser` or Django admin.
-- Muscle and exercise data is shared; workouts and sets belong to the signed-in user and must not leak across accounts.
-- One active workout per user (`Workout.start`). Timed sets require duration (5–900 seconds); non-timed sets require reps.
-- The primary UI is server-rendered Django templates. `/api/v1/` is a token API for external clients. When changing workout or exercise rules, keep web and API aligned or call out existing gaps instead of silently widening them.
+- Keep code direct and easy to trace. Prefer simple function-based views, manual `request.POST` + `full_clean()`, and DRF serializers over extra layers, form libraries, repository wrappers, or `{success, data, error}` envelopes.
+- Keep interfaces small and avoid flag parameters that switch a function between unrelated paths.
+- Let callers branch to clearly named helpers instead of adding speculative abstractions or defensive paths for states that cannot occur.
+- Use type hints where they already appear; do not add `mypy` unless asked.
+- Keep web and `/api/v1/` rules aligned when changing workout or exercise behavior, or call out gaps explicitly instead of widening them silently.
 - Keep user-facing copy short, direct, and in English.
-- Do not invent signup, social, or public-discovery features. `robots.txt` disallows indexing.
-- When a product decision is unclear, follow README, privacy/terms templates, and tests.
+- Do not add social or public-discovery features, an E2E/Playwright suite, or invented exercises in `src/gym_journal/seed_data.py` unless asked.
+- When product intent is unclear, check `README.md`, `privacy.html`, `terms.html`, and the tests.
+- Write tests for observable behavior and outcomes, stubbing as little as practical.
 
-## Domain
+## Enforced rules
 
-- Web views auto-close inactive workouts after 90 minutes (`close_inactive_workouts`); the API does not.
-- Web can edit sets; the API can delete a set on the active workout but has no set-update endpoint.
-- Do not introduce a repository layer or `{success, data, error}` API envelope. This app uses the ORM and ordinary DRF JSON.
-
-## Agent Work
-
-- Keep changes focused and explain meaningful tradeoffs.
-- Verify changes with relevant checks when the task calls for verification; report what was run and any limits. When verification was needed, report `uv run pytest` / `ruff`.
-- Do not invent seed, curriculum, or exercise lists. Edit `src/gym_journal/seed_data.py` only when asked.
+| Rule | Enforced by |
+| --- | --- |
+| Static JS in `src/gym_journal/static/` never calls `/api/v1/` | `RepoInvariantTests.test_static_js_never_calls_json_api` |
+| No public signup routes | `RepoInvariantTests.test_no_public_signup_route_exists` |
+| No Node or TypeScript toolchain files | `RepoInvariantTests.test_no_node_or_typescript_toolchain_files_exist` |
+| Production DB pooling lives in `config/database_url.py`, not `config/settings.py` | `RepoInvariantTests.test_dev_database_settings_do_not_shadow_production_pooling_options` |
+| One active workout per user; timed sets require 5–900s duration; non-timed require reps | `models.py` + `test_models.py` |
+| Workouts and sets are scoped to the signed-in user | `test_views.py` + `test_api.py` + `test_models.py` |
+| Web views auto-close stale workouts after 90 minutes; `/api/v1/` does not | `CloseInactiveWorkoutsDecoratorTests` (`test_views.py`) |
+| `robots.txt` disallows indexing | `PublicMetaTests.test_robots_txt_disallows_all_crawlers` |
+| Tests and Ruff lint pass before deploy | `.github/workflows/deploy.yml` (`uv run pytest`, `ruff`) |
