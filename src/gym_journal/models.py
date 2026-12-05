@@ -56,7 +56,7 @@ class Exercise(models.Model):
             .first()
         )
         return last_set.weight if last_set else None
-    
+
     def has_weight(self):
         return self.category in {
             Exercise.Category.DUMBBELL,
