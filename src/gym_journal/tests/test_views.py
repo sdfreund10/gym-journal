@@ -6,7 +6,10 @@ from django.core.cache import cache
 from django.test import Client, RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import timezone
+from rest_framework.authtoken.models import Token
+from rest_framework.test import APIClient
 
+from gym_journal import urls as gym_urls
 from gym_journal.models import Exercise, Workout
 from gym_journal.views import (
     INACTIVE_WORKOUT_CHECK_CACHE_SECONDS,
@@ -16,6 +19,7 @@ from gym_journal.views import (
 )
 
 from .helpers import (
+    AuthenticatedTestCase,
     make_exercise,
     make_muscle,
     make_user,
@@ -27,13 +31,6 @@ from .helpers import (
 @close_inactive_workouts
 def _decorated_view(request):
     return "ok"
-
-class AuthenticatedTestCase(TestCase):
-    def setUp(self):
-        cache.clear()
-        self.client = Client()
-        self.user = make_user()
-        self.client.force_login(self.user)
 
 
 class AuthGateTests(TestCase):
@@ -1288,3 +1285,144 @@ class CloseInactiveWorkoutsDecoratorTests(TestCase):
 
         finished.refresh_from_db()
         self.assertEqual(finished.ended_at, ended_at)
+
+
+class WebRouteInactivityContractTests(AuthenticatedTestCase):
+    PUBLIC_ROUTES = frozenset({"login", "logout", "privacy", "terms"})
+    AUTH_GET_ROUTES = frozenset(
+        {
+            "index",
+            "active_workout_detail",
+            "workout_pick_exercise",
+            "workout_log_set",
+            "workout_history",
+            "workout_detail",
+            "edit_set",
+            "exercise_list",
+            "exercise_new",
+            "exercise_detail",
+            "exercise_edit",
+        }
+    )
+    AUTH_POST_ROUTES = frozenset(
+        {
+            "start_workout",
+            "finish_workout",
+            "log_set",
+            "update_set",
+            "delete_set",
+            "exercise_create",
+            "exercise_update",
+            "exercise_delete",
+        }
+    )
+
+    def _url_for(self, route_name, *, workout, exercise, workout_set):
+        kwargs_by_route = {
+            "workout_detail": {"workout_id": workout.pk},
+            "workout_log_set": {"exercise_id": exercise.pk},
+            "log_set": {"exercise_id": exercise.pk},
+            "edit_set": {"set_id": workout_set.pk},
+            "update_set": {"set_id": workout_set.pk},
+            "delete_set": {"set_id": workout_set.pk},
+            "exercise_detail": {"exercise_id": exercise.pk},
+            "exercise_edit": {"exercise_id": exercise.pk},
+            "exercise_update": {"exercise_id": exercise.pk},
+            "exercise_delete": {"exercise_id": exercise.pk},
+        }
+        return reverse(route_name, kwargs=kwargs_by_route.get(route_name, {}))
+
+    def _make_stale_fixture(self, index):
+        stale_time = timezone.now() - timedelta(
+            minutes=WORKOUT_TIMEOUT_LIMIT_MINUTES + 5
+        )
+        exercise = make_exercise(name=f"Route Contract Exercise {index}")
+        workout = make_workout(user=self.user, started_at=stale_time)
+        workout_set = make_workout_set(workout, exercise, logged_at=stale_time)
+        return workout, exercise, workout_set
+
+    def test_every_web_url_pattern_is_classified(self):
+        actual = {pattern.name for pattern in gym_urls.urlpatterns}
+        classified = (
+            self.PUBLIC_ROUTES | self.AUTH_GET_ROUTES | self.AUTH_POST_ROUTES
+        )
+        missing = sorted(actual - classified)
+        stale = sorted(classified - actual)
+        self.assertEqual(
+            missing,
+            [],
+            f"Unclassified web route(s) in gym_journal.urls: {missing}. "
+            "Add each route to WebRouteInactivityContractTests as PUBLIC_ROUTES, "
+            "AUTH_GET_ROUTES (must apply @close_inactive_workouts), or "
+            "AUTH_POST_ROUTES (must apply @require_POST without @close_inactive_workouts).",
+        )
+        self.assertEqual(
+            stale,
+            [],
+            f"Removed web route(s) still listed in WebRouteInactivityContractTests: {stale}.",
+        )
+
+    def test_authenticated_get_routes_auto_close_stale_workouts(self):
+        for index, route_name in enumerate(sorted(self.AUTH_GET_ROUTES)):
+            with self.subTest(route=route_name):
+                cache.clear()
+                workout, exercise, workout_set = self._make_stale_fixture(index)
+                url = self._url_for(
+                    route_name,
+                    workout=workout,
+                    exercise=exercise,
+                    workout_set=workout_set,
+                )
+
+                self.client.get(url)
+
+                workout.refresh_from_db()
+                self.assertEqual(
+                    workout.ended_at,
+                    workout.started_at,
+                    f"Route '{route_name}' did not auto-close a stale workout on GET. "
+                    "Decorate the view with @close_inactive_workouts.",
+                )
+
+    def test_authenticated_post_routes_reject_get_without_closing_stale_workouts(self):
+        for index, route_name in enumerate(sorted(self.AUTH_POST_ROUTES)):
+            with self.subTest(route=route_name):
+                cache.clear()
+                workout, exercise, workout_set = self._make_stale_fixture(index)
+                url = self._url_for(
+                    route_name,
+                    workout=workout,
+                    exercise=exercise,
+                    workout_set=workout_set,
+                )
+
+                response = self.client.get(url)
+
+                self.assertEqual(
+                    response.status_code,
+                    405,
+                    f"POST-only route '{route_name}' did not reject GET with 405. "
+                    "Decorate the view with @require_POST.",
+                )
+                workout.refresh_from_db()
+                self.assertIsNone(
+                    workout.ended_at,
+                    f"POST-only route '{route_name}' closed a stale workout on GET. "
+                    "Remove @close_inactive_workouts or apply @require_POST outside it.",
+                )
+                workout.finish()
+
+    def test_api_get_does_not_auto_close_stale_workout(self):
+        stale_time = timezone.now() - timedelta(
+            minutes=WORKOUT_TIMEOUT_LIMIT_MINUTES + 5
+        )
+        workout = make_workout(user=self.user, started_at=stale_time)
+        token, _ = Token.objects.get_or_create(user=self.user)
+        api_client = APIClient()
+        api_client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+
+        response = api_client.get(reverse("api_active_workout"))
+
+        self.assertEqual(response.status_code, 200)
+        workout.refresh_from_db()
+        self.assertIsNone(workout.ended_at)
