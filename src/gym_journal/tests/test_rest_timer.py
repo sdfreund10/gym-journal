@@ -1,23 +1,19 @@
 from datetime import timedelta
 
-from django.core.cache import cache
 from django.template.defaultfilters import date as date_filter
 from django.template.loader import render_to_string
-from django.test import Client, RequestFactory, TestCase
+from django.test import RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 
 from gym_journal.views import _rest_timer_context
 
-from .helpers import make_exercise, make_user, make_workout, make_workout_set
-
-
-class _AuthenticatedTestCase(TestCase):
-    def setUp(self):
-        cache.clear()
-        self.client = Client()
-        self.user = make_user()
-        self.client.force_login(self.user)
+from .helpers import (
+    AuthenticatedTestCase,
+    make_exercise,
+    make_workout,
+    make_workout_set,
+)
 
 
 def _render_page_nav(*, is_active, last_set_logged_at, user=None):
@@ -36,7 +32,7 @@ def _render_page_nav(*, is_active, last_set_logged_at, user=None):
     )
 
 
-class RestTimerNavTests(_AuthenticatedTestCase):
+class RestTimerNavTests(AuthenticatedTestCase):
     def test_nav_renders_timer_when_active_with_a_last_set(self):
         logged_at = timezone.now()
         html = _render_page_nav(
@@ -61,7 +57,7 @@ class RestTimerNavTests(_AuthenticatedTestCase):
                 self.assertNotIn("rest_timer.js", html)
 
 
-class RestTimerContextTests(_AuthenticatedTestCase):
+class RestTimerContextTests(AuthenticatedTestCase):
     def test_inactive_when_workout_is_missing_or_finished(self):
         self.assertEqual(
             _rest_timer_context(None),
@@ -97,7 +93,7 @@ class RestTimerContextTests(_AuthenticatedTestCase):
         )
 
 
-class RestTimerPageWiringTests(_AuthenticatedTestCase):
+class RestTimerPageWiringTests(AuthenticatedTestCase):
     def setUp(self):
         super().setUp()
         self.workout = make_workout(user=self.user)
