@@ -27,4 +27,5 @@ gym-journal-deploy-key*
 
 # .DS_Store
 .DS_Store
-.cursor
+.cursor/*
+!.cursor/skills/
