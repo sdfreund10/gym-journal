@@ -48,6 +48,22 @@ class ExerciseModelTests(TestCase):
         with self.assertRaises(IntegrityError):
             make_exercise(name="Squat")
 
+    def test_every_category_defines_weight_and_timed_rules(self):
+        expected = {
+            Exercise.Category.BODYWEIGHT: (False, False, 25),
+            Exercise.Category.DUMBBELL: (True, False, 25),
+            Exercise.Category.FREE_WEIGHT: (True, False, 45),
+            Exercise.Category.MACHINE: (True, False, 25),
+            Exercise.Category.TIMED: (False, True, 25),
+        }
+        self.assertEqual(set(expected), set(Exercise.Category.values))
+        for category, (has_weight, is_timed, default_weight) in expected.items():
+            with self.subTest(category=category):
+                exercise = Exercise(name=f"Ex {category}", category=category)
+                self.assertEqual(exercise.has_weight(), has_weight)
+                self.assertEqual(exercise.is_timed(), is_timed)
+                self.assertEqual(exercise.default_weight(), default_weight)
+
 
 class WorkoutQuerySetTests(TestCase):
     def test_active_returns_only_unfinished_workouts(self):
@@ -280,7 +296,6 @@ class WorkoutSetNumberingTests(TestCase):
         self.assertEqual(second.set_number, 2)
 
     def test_full_clean_before_save_allows_second_set(self):
-        """Reproduce: validate with default set_number=1 before save assigns next."""
         workout = make_workout()
         exercise = make_exercise()
         make_workout_set(workout, exercise, reps=5)

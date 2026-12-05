@@ -1,7 +1,3 @@
-/**
- * Disable the link or submit button that starts a same-origin navigation.
- * Cancelled submits (confirm, timer) stay active. Back restores the control.
- */
 (function () {
   function isNavigableLink(link, event) {
     if (event.button !== 0) return false;

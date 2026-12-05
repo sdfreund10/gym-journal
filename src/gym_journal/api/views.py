@@ -250,10 +250,9 @@ class ExerciseListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         qs = Exercise.objects.prefetch_related("targeted_muscles").order_by("name")
         if self.request.query_params.get("ordered") == "recency":
-            # Preserve model helper order (recent first, then name).
             ordered = Exercise.ordered_by_recency(self.request.user)
             id_order = {ex.pk: index for index, ex in enumerate(ordered)}
-            return sorted(qs, key=lambda ex: id_order.get(ex.pk, 999))
+            return sorted(qs, key=lambda ex: id_order.get(ex.pk, len(ordered)))
         return qs
 
     def list(self, request, *args, **kwargs):

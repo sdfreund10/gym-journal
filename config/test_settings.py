@@ -1,8 +1,3 @@
-"""Settings used by the test suite.
-
-Uses an in-memory SQLite database so tests do not require PostgreSQL.
-"""
-
 import os
 
 os.environ.setdefault("DJANGO_SECRET_KEY", "test-secret-key")

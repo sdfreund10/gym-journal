@@ -7,10 +7,12 @@ from django.test import Client, RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from gym_journal import views as gym_views
 from gym_journal.models import Exercise, Workout
 from gym_journal.views import (
     INACTIVE_WORKOUT_CHECK_CACHE_SECONDS,
     WORKOUT_TIMEOUT_LIMIT_MINUTES,
+    _set_form_context,
     _workout_detail_context,
     close_inactive_workouts,
 )
@@ -418,6 +420,22 @@ class WorkoutLogSetViewTests(AuthenticatedTestCase):
         self.assertNotContains(response, 'data-duration-timer')
         self.assertNotContains(response, "/static/timer.js")
         self.assertContains(response, 'data-name="reps"')
+
+    def test_set_form_context_matches_exercise_model_for_every_category(self):
+        workout = make_workout(user=self.user)
+        self.assertFalse(hasattr(gym_views, "WEIGHTED_EXERCISE_CATEGORIES"))
+        for category in Exercise.Category.values:
+            with self.subTest(category=category):
+                exercise = make_exercise(name=f"Form {category}", category=category)
+                context = _set_form_context(
+                    workout=workout,
+                    exercise=exercise,
+                    set_number=1,
+                    form_action="/",
+                )
+                self.assertEqual(context["has_weight"], exercise.has_weight())
+                self.assertEqual(context["is_timed"], exercise.is_timed())
+                self.assertEqual(context["default_weight"], exercise.default_weight())
 
 
 class StartWorkoutViewTests(AuthenticatedTestCase):

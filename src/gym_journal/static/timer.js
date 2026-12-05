@@ -1,6 +1,3 @@
-/**
- * Count-up stopwatch for timed exercise duration entry.
- */
 (function () {
   const MIN_DEFAULT = 5;
   const MAX_DEFAULT = 900;
@@ -207,7 +204,6 @@
         }
         mode = "manual";
       } else {
-        // Preserve stopped elapsed; idle stays at 0:00.
         mode = "timer";
       }
       applyUi();

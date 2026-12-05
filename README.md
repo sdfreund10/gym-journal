@@ -167,6 +167,8 @@ chmod 600 .env
 | `DJANGO_ALLOWED_HOSTS` | yes | `gym.example.com` |
 | `DATABASE_URL` | yes | `postgres://user:pass@127.0.0.1:5432/gym_journal` |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | no | `https://gym.example.com` (defaults to `https://` + each allowed host) |
+| `DJANGO_CORS_ALLOWED_ORIGINS` | no | `https://app.example.com` (comma-separated origins for the mobile/web API) |
+| `DJANGO_CONN_MAX_AGE` | no | `60` (persistent DB connection lifetime in seconds) |
 
 `.env` is loaded from this app's directory and overrides inherited environment variables, so another Django app on the same box can have its own file.
 

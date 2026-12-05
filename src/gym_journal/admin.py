@@ -2,9 +2,6 @@ from django.contrib import admin
 
 from .models import Exercise, Muscle, Workout, WorkoutSet
 
-# Create superuser from command line
-# python manage.py createsuperuser
-
 admin.site.register(Muscle)
 admin.site.register(Exercise)
 admin.site.register(WorkoutSet)

@@ -1,4 +1,3 @@
-// Sets a cookie containing the user's time zone to display times in their local time.
 (function setTimeZoneCookie() {
   const TZ_COOKIE_NAME = "gym-journal-timezone";
   const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;

@@ -20,14 +20,6 @@ from django.views.decorators.http import require_POST, require_safe
 from .logging_utils import log_event
 from .models import Exercise, Muscle, Workout, WorkoutSet
 
-WEIGHTED_EXERCISE_CATEGORIES = frozenset(
-    {
-        Exercise.Category.DUMBBELL,
-        Exercise.Category.FREE_WEIGHT,
-        Exercise.Category.MACHINE,
-    }
-)
-
 
 class LoginView(DjangoLoginView):
     template_name = "gym_journal/login.html"
@@ -82,15 +74,11 @@ def _optional_post_value(post, key):
     return value if value not in (None, "") else None
 
 
-# Maybe Category should be an object - then each category could define its own defaults.
-def _category_defaults(category):
-    has_weight = category in WEIGHTED_EXERCISE_CATEGORIES
-    is_timed = category == Exercise.Category.TIMED
-    default_weight = 45 if category == Exercise.Category.FREE_WEIGHT else 25
+def _exercise_form_defaults(exercise):
     return {
-        "has_weight": has_weight,
-        "is_timed": is_timed,
-        "default_weight": default_weight,
+        "has_weight": exercise.has_weight(),
+        "is_timed": exercise.is_timed(),
+        "default_weight": exercise.default_weight(),
         "default_reps": 8,
         "default_duration": 30,
     }
@@ -115,7 +103,7 @@ def _set_form_context(
     values=None,
     workout_set_id=None,
 ):
-    defaults = _category_defaults(exercise.category)
+    defaults = _exercise_form_defaults(exercise)
     values = values or {}
     weight_unset = False
     if "weight" in values:
@@ -177,7 +165,6 @@ def close_inactive_workouts(func):
     return wrapper
 
 
-# GET /
 @login_required
 @close_inactive_workouts
 def index(request):
@@ -255,7 +242,6 @@ def _workout_detail_context(workout, request):
     }
 
 
-# GET /workout/
 @login_required
 @close_inactive_workouts
 def active_workout_detail(request):
@@ -266,7 +252,6 @@ def active_workout_detail(request):
     return redirect("workout_detail", workout_id=workout.id)
 
 
-# GET /workout/:workout_id/
 @login_required
 @close_inactive_workouts
 def workout_detail(request, workout_id):
@@ -278,7 +263,6 @@ def workout_detail(request, workout_id):
     )
 
 
-# GET /workouts/
 @login_required
 @close_inactive_workouts
 def workout_history(request):
@@ -296,7 +280,6 @@ def workout_history(request):
     )
 
 
-# GET /workout/add/
 @login_required
 @close_inactive_workouts
 def workout_pick_exercise(request):
@@ -325,7 +308,6 @@ def _active_workout_from_request(request):
     return None
 
 
-# GET /workout/add/<exercise_id>/
 @login_required
 @close_inactive_workouts
 def workout_log_set(request, exercise_id):
@@ -351,8 +333,6 @@ def workout_log_set(request, exercise_id):
     )
 
 
-# POST /workouts/start
-# Create a new workout
 @login_required
 @require_POST
 def start_workout(request):
@@ -371,8 +351,6 @@ def start_workout(request):
     return redirect("workout_detail", workout_id=new_workout.id)
 
 
-# POST /workouts/finish
-# Finish latest active workout
 @login_required
 @require_POST
 def finish_workout(request):
@@ -397,8 +375,6 @@ def finish_workout(request):
         return redirect("workout_detail", workout_id=active_workout.id)
 
 
-# POST /workout/log/:exercise_id
-# Log a set
 @login_required
 @require_POST
 def log_set(request, exercise_id):
@@ -463,7 +439,6 @@ def _render_set_edit_form(request, workout_set, values=None):
 
 
 def _locked_owned_workout_set(user, set_id):
-    """Fetch and lock an owned set and workout inside an atomic transaction."""
     workout_set = get_object_or_404(
         WorkoutSet.objects.select_for_update().select_related("exercise"),
         pk=set_id,
@@ -478,7 +453,6 @@ def _locked_owned_workout_set(user, set_id):
 
 
 def _update_set_measurements(workout_set, post):
-    """Validate and save measurements; the caller owns the transaction."""
     has_weight = workout_set.exercise.has_weight()
     is_timed = workout_set.exercise.is_timed()
     workout_set.weight = _optional_post_value(post, "weight") if has_weight else None
@@ -490,7 +464,6 @@ def _update_set_measurements(workout_set, post):
     workout_set.save(update_fields=["weight", "reps", "duration_seconds"])
 
 
-# GET /workout/set/<set_id>/edit/
 @login_required
 @close_inactive_workouts
 @require_safe
@@ -506,7 +479,6 @@ def edit_set(request, set_id):
     return _render_set_edit_form(request, workout_set)
 
 
-# POST /workout/set/<set_id>/update/
 @login_required
 @require_POST
 @transaction.atomic
@@ -540,7 +512,6 @@ def update_set(request, set_id):
     return redirect("workout_detail", workout_id=workout_set.workout_id)
 
 
-# POST /workout/set/<set_id>/delete/
 @login_required
 @require_POST
 def delete_set(request, set_id):
@@ -561,7 +532,6 @@ def delete_set(request, set_id):
     return redirect("workout_detail", workout_id=workout.id)
 
 
-# GET /exercises
 @login_required
 @close_inactive_workouts
 def exercise_list(request):
@@ -576,7 +546,6 @@ def exercise_list(request):
     )
 
 
-# GET /exercises/new
 @login_required
 @close_inactive_workouts
 def exercise_new(request):
@@ -588,7 +557,6 @@ def exercise_new(request):
     )
 
 
-# POST /exercises/create
 def _exercise_form_context(
     exercise=None, selected_muscles=None, from_workout=False, workout=None
 ):
@@ -642,7 +610,6 @@ def create_exercise(request):
         )
 
 
-# GET /exercises/:id
 @login_required
 @close_inactive_workouts
 def exercise_detail(request, exercise_id):
@@ -669,7 +636,6 @@ def exercise_detail(request, exercise_id):
     )
 
 
-# GET /exercises/:id/edit
 @login_required
 @close_inactive_workouts
 def exercise_edit(request, exercise_id):
@@ -686,7 +652,6 @@ def exercise_edit(request, exercise_id):
     )
 
 
-# POST /exercises/:id/update
 @login_required
 @require_POST
 def update_exercise(request, exercise_id):
@@ -714,7 +679,6 @@ def update_exercise(request, exercise_id):
         )
 
 
-# POST /exercises/:id/delete
 @login_required
 @require_POST
 def delete_exercise(request, exercise_id):
