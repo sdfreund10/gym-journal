@@ -35,6 +35,14 @@ testpaths = ["src/gym_journal/tests"]
 [tool.ruff]
 extend-exclude = ["**/migrations"]
 
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "UP", "B", "SIM", "BLE", "RUF"]
+ignore = ["RUF001"]
+
+[tool.ruff.lint.per-file-ignores]
+"config/production.py" = ["E402", "F403", "F405"]
+"config/test_settings.py" = ["E402", "F403"]
+
 [build-system]
 requires = ["uv_build>=0.12.8,<0.13.0"]
 build-backend = "uv_build"
